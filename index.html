@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vision-Controlled Pendulum Rig</title>
+<meta name="description" content="A camera-guided pendulum balancing rig built with an Arduino, an L298N motor driver, and a browser-based vision control loop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <span class="mono">PROJECT LOG / SENSING &amp; ESTIMATION FOR ROBOTICS</span>
+    <nav>
+      <a href="#overview">Overview</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="#hardware">Hardware</a>
+      <a href="#results">Results</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>Vision-Controlled<br>Pendulum Rig</h1>
+    <p class="hero-sub mono">A webcam watches a swinging pendulum. A browser calculates where it needs to go. An Arduino makes the motors get it there — 100 times a second.</p>
+  </section>
+
+  <section id="overview" class="prose-section">
+    <h2 class="section-label mono">// overview</h2>
+    <p>This rig suspends a small pendulum bob from a fulcrum that two motors can drag left and right. A webcam tracks the fulcrum and bob by color, a browser script turns that visual read into a velocity command, and an Arduino runs a fast encoder feedback loop to actually drive the motors — steering the bob to wherever the user clicks while damping out the swing.</p>
+    <p>The interesting part isn't the hardware, it's the split: the PC handles vision and high-level positioning at camera frame rate, while the Arduino handles the tight, time-critical velocity loop at 100Hz. Neither side needs to know the details of the other — they just agree on a serial packet format.</p>
+  </section>
+
+  <section id="how-it-works" class="prose-section">
+    <h2 class="section-label mono">// how it works</h2>
+
+    <div class="step-grid">
+      <div class="step">
+        <span class="mono step-num">01</span>
+        <h3>Track by color, not brightness</h3>
+        <p>Every pixel is converted from RGB to HSV. Hue identifies red (the fulcrum) and green (the bob); saturation and value thresholds throw out grey and shadowed pixels. This holds up far better under changing light than raw RGB subtraction did in early versions.</p>
+      </div>
+      <div class="step">
+        <span class="mono step-num">02</span>
+        <h3>Turn position error into a velocity demand</h3>
+        <p>A three-term control law combines the click target, the fulcrum position, and the bob position into a horizontal velocity: v = k₁·target + k₂·fulcrum + k₃·bob. The gains are chosen so the system settles instead of oscillating.</p>
+      </div>
+      <div class="step">
+        <span class="mono step-num">03</span>
+        <h3>Convert to string speeds</h3>
+        <p>The desired Cartesian velocity is mapped onto the two winch strings using their geometry relative to the fulcrum — essentially a small Jacobian — producing separate speed demands for each motor.</p>
+      </div>
+      <div class="step">
+        <span class="mono step-num">04</span>
+        <h3>Drive it in real time</h3>
+        <p>Demands are packed into a signed 16-bit serial packet, throttled to 10Hz so the Arduino's buffer never floods. On the Arduino side, interrupt-driven encoder counts feed a velocity loop running every 10ms that adjusts PWM to hit the commanded speed.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="hardware" class="hardware-section">
+    <h2 class="section-label mono">// hardware</h2>
+    <div class="gallery">
+      <figure>
+        <img src="images/pendulum-1.jpg" alt="Full rig: two geared motors, Arduino Uno, breadboard, and L298N driver connected by a long wiring harness" loading="lazy">
+        <figcaption class="mono">Full setup — motors, harness, and control electronics</figcaption>
+      </figure>
+      <figure>
+        <img src="images/pendulum-2.jpg" alt="Close-up of the Arduino Uno wired to a breadboard and L298N dual H-bridge motor driver" loading="lazy">
+        <figcaption class="mono">Arduino Uno + L298N motor driver, close-up</figcaption>
+      </figure>
+      <figure>
+        <img src="images/pendulum-3.jpg" alt="Screen capture of the vision system tracking the red fulcrum and green pendulum bob with live velocity readouts" loading="lazy">
+        <figcaption class="mono">Live vision output — fulcrum and bob tracked, velocity demands shown on screen</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="results" class="prose-section">
+    <h2 class="section-label mono">// results</h2>
+    <div class="metrics">
+      <div class="metric"><span class="mono metric-val">60fps</span><span class="metric-label">camera / vision loop</span></div>
+      <div class="metric"><span class="mono metric-val">100Hz</span><span class="metric-label">Arduino velocity loop</span></div>
+      <div class="metric"><span class="mono metric-val">10Hz</span><span class="metric-label">throttled serial link</span></div>
+    </div>
+    <p>The system reliably tracks the fulcrum and bob under normal room lighting, computes and displays live velocity demands, and drives the pendulum to a user-clicked target while damping oscillation. Getting there meant fixing a run of unglamorous but critical bugs: encoder pins that turned out to be dead, a PWM clamp applied before doubling instead of after, negative velocities getting truncated to zero instead of packed as two's complement, and motors that would lurch on startup before a target was ever set. Each is the kind of thing that looks fine in code review and fails silently on the bench.</p>
+  </section>
+
+  <footer class="site-footer">
+    <p class="mono">Built for the Sensing &amp; Estimation for Robotics module — Arduino, JavaScript, Web Serial API, HSV-based color tracking.</p>
+  </footer>
+
+</body>
+</html>
